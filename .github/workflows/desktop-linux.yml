@@ -1,6 +1,6 @@
-name: Desktop (RPM Fedora + Mac)
+name: Desktop (Fedora + Mac + Windows)
 
-# Gera o RPM do Ilmarfy para Fedora e o zip do Ilmarfy.app para Mac.
+# Gera o RPM do Ilmarfy para Fedora, o zip do Ilmarfy.app para Mac e o instalador do Windows.
 # Os apps instalados se atualizam sozinhos pela Release mais nova.
 # Rode pela aba Actions ("Run workflow")
 # ou crie uma tag desktop-vX.Y.Z para publicar uma Release com o RPM.
@@ -59,4 +59,52 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: Ilmarfy-macos-arm64.zip
+          body_path: desktop/NOTAS.md
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar
+        run: cargo build --release -p ilmarfy-desktop
+      - name: Gerar instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DVersion=$version" desktop\ilmarfy.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      # Instala como a atualização pelo app faz, confere que abriu e fotografa a tela
+      - name: Instalar e abrir
+        shell: pwsh
+        run: |
+          $setup = "dist\Ilmarfy-windows-x64-setup.exe"
+          $silent = "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"
+          foreach ($vez in "instalacao", "atualizacao") {
+            $antes = (Get-Process Ilmarfy -ErrorAction SilentlyContinue).Id
+            if (-not (Start-Process $setup -ArgumentList $silent -PassThru).WaitForExit(90000)) { throw "o instalador travou ($vez)" }
+            Start-Sleep 12
+            $p = Get-Process Ilmarfy -ErrorAction SilentlyContinue
+            if (-not $p) { throw "o Ilmarfy não abriu depois da $vez" }
+            if (@($p).Count -ne 1 -or $p.Id -eq $antes) { throw "a versão antiga continuou aberta" }
+            "$vez ok: janela '$($p.MainWindowTitle)', $([int]($p.WorkingSet64 / 1MB)) MB"
+          }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("$PWD\dist\tela.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ilmarfy-windows
+          path: dist/
+      - name: Publicar Release (tags desktop-v*)
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Ilmarfy-windows-x64-setup.exe
           body_path: desktop/NOTAS.md

@@ -1,6 +1,10 @@
-//! Ilmarfy para desktop (Mac e Linux/Fedora): o mesmo núcleo do app Android, com interface em egui.
+//! Ilmarfy para desktop (Mac, Windows e Linux/Fedora): o mesmo núcleo do app Android, com interface em egui.
+
+// Sem a janela preta de console no Windows
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod platform;
 mod playback;
 mod ui;
 mod updater;
@@ -8,7 +12,7 @@ mod updater;
 fn data_dir() -> std::path::PathBuf {
     std::env::var_os("ILMARFY_DESKTOP_DATA")
         .map(Into::into)
-        .unwrap_or_else(|| dirs::data_dir().unwrap_or_else(|| ".".into()).join("Ilmarfy"))
+        .unwrap_or_else(platform::data_dir)
 }
 
 fn main() -> eframe::Result {

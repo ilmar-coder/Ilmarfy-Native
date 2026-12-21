@@ -26,7 +26,7 @@ pub fn font_bold(size: f32) -> FontId {
     FontId::new(size, bold())
 }
 
-/// Fonte do sistema parecida com a do Spotify (Avenir Next no Mac, Noto Sans no Fedora),
+/// Fonte do sistema parecida com a do Spotify (Avenir Next no Mac, Segoe UI no Windows, Noto Sans no Fedora),
 /// com as fontes do egui e de emoji como reserva para ícones.
 pub fn setup_fonts(ctx: &egui::Context) {
     use egui::epaint::text::{FontData, FontDefinitions};
@@ -62,7 +62,16 @@ pub fn setup_fonts(ctx: &egui::Context) {
     ];
     let load = |(path, index): (&str, u32)| std::fs::read(path).ok().map(|bytes| FontData::from_blob(Arc::new(bytes), index));
     let (mut regular, mut bold_name) = ("Ubuntu-Light".to_string(), "Ubuntu-Light".to_string());
-    if let Some((r, b)) = candidates.into_iter().find_map(|(r, b)| Some((load(r)?, load(b)?))) {
+    let windows = || {
+        let load = |f| {
+            std::fs::read(crate::platform::windows_font(f))
+                .ok()
+                .map(|b| FontData::from_blob(Arc::new(b), 0))
+        };
+        Some((load("segoeui.ttf")?, load("segoeuib.ttf")?))
+    };
+    let system = candidates.into_iter().find_map(|(r, b)| Some((load(r)?, load(b)?)));
+    if let Some((r, b)) = system.or_else(windows) {
         defs.font_data.insert("ui-regular".into(), Arc::new(r));
         defs.font_data.insert("ui-bold".into(), Arc::new(b));
         regular = "ui-regular".into();
@@ -266,4 +275,44 @@ pub fn progress(ui: &mut Ui, frac: f32, width: f32) -> Option<f32> {
 
 pub fn fmt_duration(secs: u64) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cada sistema tem fontes diferentes: um ícone sem desenho viraria um quadradinho
+    #[test]
+    fn todo_icone_usado_tem_desenho() {
+        let sources = [
+            include_str!("app.rs"),
+            include_str!("admin.rs"),
+            include_str!("export.rs"),
+            include_str!("select.rs"),
+        ];
+        let mut chars = std::collections::BTreeSet::new();
+        for src in sources {
+            let code = src.split("#[cfg(test)]\nmod tests").next().unwrap();
+            for line in code.lines().filter(|l| !l.trim_start().starts_with("//")) {
+                let line = line.split(" // ").next().unwrap();
+                chars.extend(line.chars().filter(|c| !c.is_ascii() && !c.is_control()));
+            }
+        }
+        assert!(chars.len() > 20);
+        let ctx = egui::Context::default();
+        setup_fonts(&ctx);
+        let mut missing = Vec::new();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            ui.fonts_mut(|f| {
+                for c in &chars {
+                    // U+FE0F só escolhe a variante do emoji; não é desenhado
+                    if *c != '\u{FE0F}' && !(f.has_glyph(&font(14.0), *c) && f.has_glyph(&font_bold(14.0), *c)) {
+                        missing.push(*c);
+                    }
+                }
+            });
+        });
+        out.textures_delta.clear();
+        assert!(missing.is_empty(), "sem desenho neste sistema: {missing:?}");
+    }
 }

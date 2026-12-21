@@ -206,22 +206,27 @@ fn fmt(d: Duration) -> String {
     ui::fmt_duration(d.as_secs())
 }
 
+/// Janela do app no Windows (as teclas de mídia precisam dela); None nos outros sistemas
+#[cfg(windows)]
+fn window_handle(cc: &eframe::CreationContext<'_>) -> Option<*mut std::ffi::c_void> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match cc.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get() as *mut std::ffi::c_void),
+        _ => None,
+    }
+}
+
+#[cfg(not(windows))]
+fn window_handle(_cc: &eframe::CreationContext<'_>) -> Option<*mut std::ffi::c_void> {
+    None
+}
+
 fn hostname() -> String {
-    std::process::Command::new("hostname")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_end_matches(".local").to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Computador".into())
+    crate::platform::hostname().unwrap_or_else(|| "Computador".into())
 }
 
 fn local_hour() -> u32 {
-    std::process::Command::new("date")
-        .arg("+%H")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
-        .unwrap_or(12)
+    crate::platform::local_hour().unwrap_or(12)
 }
 
 impl App {
@@ -295,7 +300,7 @@ impl App {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        app.setup_media_controls();
+        app.setup_media_controls(window_handle(cc));
         #[cfg(not(test))]
         app.check_update(&cc.egui_ctx, false);
         if app.core.is_some() {
@@ -304,12 +309,16 @@ impl App {
         app
     }
 
-    /// Teclas de mídia e "Tocando agora" do sistema (Mac) / MPRIS (Linux)
-    fn setup_media_controls(&mut self) {
+    /// Teclas de mídia e "Tocando agora" do sistema (Mac e Windows) / MPRIS (Linux)
+    fn setup_media_controls(&mut self, hwnd: Option<*mut std::ffi::c_void>) {
+        // No Windows as teclas de mídia são ligadas à janela
+        if cfg!(windows) && hwnd.is_none() {
+            return;
+        }
         let config = souvlaki::PlatformConfig {
             display_name: "Ilmarfy",
             dbus_name: "ilmarfy",
-            hwnd: None,
+            hwnd,
         };
         if let Ok(mut controls) = MediaControls::new(config) {
             let tx = self.media_tx.clone();

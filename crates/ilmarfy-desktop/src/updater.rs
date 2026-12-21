@@ -1,5 +1,5 @@
 //! Atualização pelo próprio app: procura a última Release `desktop-v*` no GitHub,
-//! baixa o pacote do sistema (zip do .app no Mac, RPM no Fedora) e instala.
+//! baixa o pacote do sistema (zip do .app no Mac, instalador no Windows, RPM no Fedora) e instala.
 
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -8,6 +8,9 @@ use std::process::Command;
 const RELEASES: &str = "https://api.github.com/repos/ilmar-coder/Ilmarfy-Native/releases?per_page=20";
 /// Nome do pacote do Mac na Release (gerado pelo workflow do GitHub)
 pub const MAC_ASSET: &str = "Ilmarfy-macos-arm64.zip";
+
+/// Instalador do Windows na Release
+pub const WINDOWS_ASSET: &str = "Ilmarfy-windows-x64-setup.exe";
 
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -57,6 +60,8 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 fn asset_matches(name: &str) -> bool {
     if cfg!(target_os = "macos") {
         name == MAC_ASSET
+    } else if cfg!(windows) {
+        name == WINDOWS_ASSET
     } else {
         name.ends_with(&format!("{}.rpm", std::env::consts::ARCH))
     }
@@ -116,6 +121,8 @@ pub fn install(rel: &Release, work_dir: &Path) -> Result<Command, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     if cfg!(target_os = "macos") {
         install_mac(rel, &dir)
+    } else if cfg!(windows) {
+        install_windows(rel, &dir)
     } else {
         install_linux(rel, &dir)
     }
@@ -154,6 +161,16 @@ fn install_mac(rel: &Release, dir: &Path) -> Result<Command, String> {
     let mut relaunch = Command::new("sh");
     relaunch.arg("-c").arg(format!("sleep 1; open -n '{}'", bundle.display()));
     Ok(relaunch)
+}
+
+/// O instalador troca os arquivos depois que o app sai e abre a versão nova sozinho
+/// (desktop/ilmarfy.iss). É por usuário, então não pede senha de administrador.
+fn install_windows(rel: &Release, dir: &Path) -> Result<Command, String> {
+    let setup = dir.join(WINDOWS_ASSET);
+    download(&rel.url, &setup)?;
+    let mut cmd = Command::new(setup);
+    cmd.args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]);
+    Ok(cmd)
 }
 
 fn install_linux(rel: &Release, dir: &Path) -> Result<Command, String> {

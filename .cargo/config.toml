@@ -1,3 +1,7 @@
 # Fora do iCloud (Documentos é sincronizado): pastas *.nosync não sobem
 [build]
 target-dir = "target.nosync"
+
+# Embute o runtime do Visual C++: o .exe roda em qualquer Windows, sem instalar nada antes
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

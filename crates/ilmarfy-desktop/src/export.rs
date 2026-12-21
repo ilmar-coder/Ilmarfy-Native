@@ -7,6 +7,7 @@
 //! só mexe em arquivos que a própria exportação criou.
 
 use super::*;
+use crate::platform::{eject, removable_drives};
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::Path;
@@ -290,7 +291,11 @@ fn write_tags(path: &Path, t: &Track, cover: Option<Vec<u8>>) -> std::result::Re
 
 fn is_disk_full(e: &str) -> bool {
     let e = e.to_lowercase();
-    e.contains("no space") || e.contains("storage full") || e.contains("disk full") || e.contains("os error 28")
+    e.contains("no space")
+        || e.contains("storage full")
+        || e.contains("disk full")
+        || e.contains("os error 28")
+        || e.contains("os error 112")
 }
 
 // ------------------------------------------------------------------ execução
@@ -417,51 +422,6 @@ pub(super) fn run(core: &Ilmarfy, plan: Plan, with_tags: bool, prune: bool, p: &
     }
     save_manifest(&plan.root, &manifest);
     r
-}
-
-/// Pendrives e cartões conectados (para escolher com um clique)
-pub(super) fn removable_drives() -> Vec<(String, PathBuf)> {
-    let mut out = Vec::new();
-    let mut scan = |base: PathBuf| {
-        if let Ok(rd) = std::fs::read_dir(&base) {
-            for e in rd.flatten() {
-                let path = e.path();
-                // No Mac o disco do sistema aparece em /Volumes como link para "/"
-                if std::fs::canonicalize(&path).is_ok_and(|c| c == Path::new("/")) {
-                    continue;
-                }
-                let name = e.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || name == "Recovery" || name.starts_with("com.apple") {
-                    continue;
-                }
-                if path.is_dir() {
-                    out.push((name, path));
-                }
-            }
-        }
-    };
-    if cfg!(target_os = "macos") {
-        scan(PathBuf::from("/Volumes"));
-    } else {
-        let user = std::env::var("USER").unwrap_or_default();
-        scan(PathBuf::from(format!("/run/media/{user}")));
-        scan(PathBuf::from(format!("/media/{user}")));
-    }
-    out
-}
-
-/// Ejeta o pendrive (Mac: diskutil; Linux: gio/udisks)
-pub(super) fn eject(path: &Path) -> std::result::Result<(), String> {
-    let out = if cfg!(target_os = "macos") {
-        std::process::Command::new("diskutil").arg("eject").arg(path).output()
-    } else {
-        std::process::Command::new("gio").args(["mount", "-e"]).arg(path).output()
-    };
-    match out {
-        Ok(o) if o.status.success() => Ok(()),
-        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
-        Err(e) => Err(e.to_string()),
-    }
 }
 
 /// Estimativa de tamanho: os MP3 do servidor têm ~128 kbps (16 KB/s)
