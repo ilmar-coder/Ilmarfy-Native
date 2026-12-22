@@ -2196,7 +2196,7 @@ dependencies = [
 
 [[package]]
 name = "ilmarfy-cli"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "dirs",
  "ilmarfy-core",
@@ -2206,7 +2206,7 @@ dependencies = [
 
 [[package]]
 name = "ilmarfy-core"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "ilmarfy-desktop"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "dirs",
  "eframe",
@@ -2243,7 +2243,7 @@ dependencies = [
 
 [[package]]
 name = "ilmarfy-ffi"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "ilmarfy-core",
  "thiserror 2.0.21",
