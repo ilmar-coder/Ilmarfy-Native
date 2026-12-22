@@ -25,7 +25,7 @@ UninstallDisplayIcon={app}\Ilmarfy.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=no
 RestartApplications=no
 
 [Languages]
@@ -46,10 +46,20 @@ Name: "{autodesktop}\Ilmarfy"; Filename: "{app}\Ilmarfy.exe"; Tasks: desktopicon
 Filename: "{app}\Ilmarfy.exe"; Description: "Abrir o Ilmarfy"; Flags: nowait postinstall
 
 [Code]
-function InitializeSetup(): Boolean;
+// Fecha o Ilmarfy antes de trocar o .exe. Na atualização pelo app ele já está saindo sozinho;
+// aqui também vale para quem roda o instalador com o app aberto. O Windows não consegue
+// fechá-lo pelo caminho padrão (CloseApplications), então pede e, se preciso, força.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
 begin
-  // Atualização pelo app: dá tempo de ele fechar antes de trocar o .exe
   if WizardSilent then
-    Sleep(1500);
-  Result := True;
+    Sleep(1000);
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Ilmarfy.exe', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+  begin
+    Sleep(3000);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Ilmarfy.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(500);
+  end;
+  Result := '';
 end;

@@ -169,7 +169,7 @@ fn install_windows(rel: &Release, dir: &Path) -> Result<Command, String> {
     let setup = dir.join(WINDOWS_ASSET);
     download(&rel.url, &setup)?;
     let mut cmd = Command::new(setup);
-    cmd.args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]);
+    cmd.args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]);
     Ok(cmd)
 }
 

@@ -82,16 +82,22 @@ jobs:
         shell: pwsh
         run: |
           $setup = "dist\Ilmarfy-windows-x64-setup.exe"
-          $silent = "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"
+          $silent = "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
           foreach ($vez in "instalacao", "atualizacao") {
             $antes = (Get-Process Ilmarfy -ErrorAction SilentlyContinue).Id
-            if (-not (Start-Process $setup -ArgumentList $silent -PassThru).WaitForExit(90000)) { throw "o instalador travou ($vez)" }
+            $inst = Start-Process $setup -ArgumentList ($silent + "/LOG=$PWD\dist\$vez.log") -PassThru
+            if (-not $inst.WaitForExit(90000)) { throw "o instalador travou ($vez)" }
+            if ($inst.ExitCode -ne 0) { throw "o instalador falhou ($vez): $($inst.ExitCode)" }
             Start-Sleep 12
             $p = Get-Process Ilmarfy -ErrorAction SilentlyContinue
             if (-not $p) { throw "o Ilmarfy não abriu depois da $vez" }
-            if (@($p).Count -ne 1 -or $p.Id -eq $antes) { throw "a versão antiga continuou aberta" }
+            if (@($p).Count -ne 1 -or $p.Id -eq $antes) { throw "a versão antiga continuou aberta: antes $antes, agora $($p.Id)" }
             "$vez ok: janela '$($p.MainWindowTitle)', $([int]($p.WorkingSet64 / 1MB)) MB"
           }
+      - name: Fotografar a tela
+        if: always()
+        shell: pwsh
+        run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
